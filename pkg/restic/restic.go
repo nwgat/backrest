@@ -68,8 +68,21 @@ func (r *Repo) commandWithContext(ctx context.Context, args []string, opts ...Ge
 	cmd := exec.CommandContext(ctx, fullCmd[0], fullCmd[1:]...)
 	platformutil.SetPlatformOptions(cmd)
 	cmd.Env = append(cmd.Env, opt.extraEnv...)
+	platformutil.ApplyEnvOptions(cmd)
 
 	return cmd
+}
+
+func runCmd(cmd *exec.Cmd) error {
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	if cmd.Process != nil {
+		pid := cmd.Process.Pid
+		platformutil.OnChildProcessStart(pid)
+		defer platformutil.OnChildProcessExit(pid)
+	}
+	return cmd.Wait()
 }
 
 type outputOpts struct {
@@ -154,7 +167,7 @@ func (r *Repo) executeWithJSONOutput(ctx context.Context, args []string, result 
 	// Run the command
 	cmd := r.commandWithContext(ctx, args, opts...)
 	r.handleOutput(cmd, withAllTo(&errorCollector), withStdOutTo(stdoutOutput), withLogWriterFromContext(ctx))
-	if err := cmd.Run(); err != nil {
+	if err := runCmd(cmd); err != nil {
 		return errorCollector.AddCmdOutputToError(cmd, err)
 	}
 
@@ -203,7 +216,7 @@ func (r *Repo) Exists(ctx context.Context, opts ...GenericOption) error {
 		errorCollector := errorMessageCollector{}
 		cmd := r.commandWithContext(ctx, []string{"cat", "config"}, opts...)
 		r.handleOutput(cmd, withAllTo(&errorCollector), withStdOutTo(output), withLogWriterFromContext(ctx))
-		if err := cmd.Run(); err != nil {
+		if err := runCmd(cmd); err != nil {
 			var exitErr *exec.ExitError
 			if errors.As(err, &exitErr) && exitErr.ExitCode() == 10 {
 				err = ErrRepoNotFound
@@ -230,7 +243,7 @@ func (r *Repo) init(ctx context.Context, opts ...GenericOption) error {
 		errorCollector := errorMessageCollector{}
 		r.handleOutput(cmd, withAllTo(&errorCollector), withStdOutTo(output), withLogWriterFromContext(ctx))
 
-		if err := cmd.Run(); err != nil {
+		if err := runCmd(cmd); err != nil {
 			if strings.Contains(output.String(), "config file already exists") || strings.Contains(output.String(), "already initialized") {
 				r.initialized = errAlreadyInitialized
 			} else {
@@ -301,7 +314,7 @@ func runCommandWithProgress[T ProgressEntryValidator](ctx context.Context, r *Re
 		}
 	}()
 
-	cmdErr := cmd.Run()
+	cmdErr := runCmd(cmd)
 	writer.Close()
 	wg.Wait()
 
@@ -385,7 +398,7 @@ func (r *Repo) ForgetSnapshot(ctx context.Context, snapshotId string, opts ...Ge
 	cmd := r.commandWithContext(ctx, args, opts...)
 	errorCollector := errorMessageCollector{}
 	r.handleOutput(cmd, withAllTo(&errorCollector), withLogWriterFromContext(ctx))
-	if err := cmd.Run(); err != nil {
+	if err := runCmd(cmd); err != nil {
 		return errorCollector.AddCmdOutputToError(cmd, err)
 	}
 	return nil
@@ -407,7 +420,7 @@ func (r *Repo) Dump(ctx context.Context, snapshotID string, file string, dumpOut
 
 	// Dump writes binary output to stdout, we should only ever capture and print stderr
 	r.handleOutput(cmd, withStdOutTo(dumpOutput), withStdErrTo(logWriter), withStdErrTo(&errorCollector))
-	if err := cmd.Run(); err != nil {
+	if err := runCmd(cmd); err != nil {
 		return errorCollector.AddCmdOutputToError(cmd, err)
 	}
 
@@ -429,7 +442,7 @@ func (r *Repo) runSimpleCommand(ctx context.Context, args []string, outputWriter
 	if outputWriter != nil {
 		r.handleOutput(cmd, withStdOutTo(outputWriter), withAllTo(&errorCollector), withLogWriterFromContext(ctx))
 	}
-	if err := cmd.Run(); err != nil {
+	if err := runCmd(cmd); err != nil {
 		return errorCollector.AddCmdOutputToError(cmd, err)
 	}
 	return nil
@@ -445,7 +458,7 @@ func (r *Repo) ListDirectory(ctx context.Context, snapshot string, path string, 
 	errorCollector := errorMessageCollector{}
 	output := bytes.NewBuffer(nil)
 	r.handleOutput(cmd, withStdOutTo(output), withAllTo(&errorCollector), withLogWriterFromContext(ctx))
-	if err := cmd.Run(); err != nil {
+	if err := runCmd(cmd); err != nil {
 		return nil, nil, errorCollector.AddCmdOutputToError(cmd, fmt.Errorf("error running command: %w", err))
 	}
 
@@ -460,7 +473,7 @@ func (r *Repo) Unlock(ctx context.Context, opts ...GenericOption) error {
 	errorCollector := errorMessageCollector{}
 	cmd := r.commandWithContext(ctx, []string{"unlock"}, opts...)
 	r.handleOutput(cmd, withAllTo(&errorCollector), withLogWriterFromContext(ctx))
-	if err := cmd.Run(); err != nil {
+	if err := runCmd(cmd); err != nil {
 		return errorCollector.AddCmdOutputToError(cmd, err)
 	}
 	return nil
@@ -484,7 +497,7 @@ func (r *Repo) AddTags(ctx context.Context, snapshotIDs []string, tags []string,
 	errorCollector := errorMessageCollector{}
 	cmd := r.commandWithContext(ctx, args, opts...)
 	r.handleOutput(cmd, withAllTo(&errorCollector), withLogWriterFromContext(ctx))
-	if err := cmd.Run(); err != nil {
+	if err := runCmd(cmd); err != nil {
 		return errorCollector.AddCmdOutputToError(cmd, err)
 	}
 	return nil
@@ -493,7 +506,7 @@ func (r *Repo) AddTags(ctx context.Context, snapshotIDs []string, tags []string,
 func (r *Repo) GenericCommand(ctx context.Context, args []string, opts ...GenericOption) error {
 	cmd := r.commandWithContext(ctx, args, opts...)
 	r.handleOutput(cmd, withLogWriterFromContext(ctx))
-	if err := cmd.Run(); err != nil {
+	if err := runCmd(cmd); err != nil {
 		return err
 	}
 	return nil
