@@ -19,6 +19,7 @@ import {
   FiEdit2,
   FiMenu,
   FiHome,
+  FiFolder,
   FiChevronRight,
 } from "react-icons/fi";
 
@@ -120,6 +121,12 @@ const RepoView = React.lazy(() =>
 const SelectorView = React.lazy(() =>
   import("../features/repositories/SelectorView").then((m) => ({
     default: m.SelectorView,
+  })),
+);
+
+const SnapshotExplorerView = React.lazy(() =>
+  import("../features/repositories/SnapshotExplorerView").then((m) => ({
+    default: m.SnapshotExplorerView,
   })),
 );
 
@@ -650,6 +657,23 @@ const SidebarContent = ({ onClose }: { onClose?: () => void }) => {
           </Flex>
         </Box>
 
+        {/* SNAPSHOT EXPLORER */}
+        <Box
+          cursor="pointer"
+          onClick={() => handleNav("/snapshots")}
+          px={4}
+          py={2}
+          bg={isActive("/snapshots") ? "bg.muted" : undefined}
+          _hover={{ bg: "bg.muted" }}
+          userSelect="none"
+          data-testid="sidebar-item-snapshot-explorer"
+        >
+          <Flex align="center" gap={2}>
+            <FiFolder />
+            <Text fontWeight="medium">{m.app_menu_snapshot_explorer()}</Text>
+          </Flex>
+        </Box>
+
         {/* PLANS SECTION */}
         <AccordionItem value="plans">
           <AccordionItemTrigger px={4} py={2} _hover={{ bg: "bg.muted" }}>
@@ -982,6 +1006,18 @@ export const App: React.FC = () => {
                       ]}
                     >
                       <GettingStartedGuide />
+                    </MainContentAreaTemplate>
+                  }
+                />
+                <Route
+                  path="/snapshots"
+                  element={
+                    <MainContentAreaTemplate
+                      breadcrumbs={[
+                        { title: m.app_breadcrumb_snapshot_explorer() },
+                      ]}
+                    >
+                      <SnapshotExplorerView />
                     </MainContentAreaTemplate>
                   }
                 />
